@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인삼밭 알림 · 관리자 승인</title>
+<style>
+  :root { --ink:#13261E; --paper:#F5F3EC; --gold:#E8B04A; --rust:#A9650F; --muted:#6B7A72; --line:#DAD6C8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: "Noto Sans KR", system-ui, sans-serif; background:var(--paper); color:var(--ink); }
+  header { background:var(--ink); color:#fff; padding:18px 24px; display:flex; align-items:center; gap:12px; }
+  header b { color:var(--gold); font-size:20px; }
+  header span { opacity:.75; font-size:14px; }
+  header button { margin-left:auto; }
+  main { max-width:980px; margin:0 auto; padding:24px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px; margin-bottom:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font-size:15px; }
+  button { font:inherit; border:0; border-radius:10px; padding:9px 16px; cursor:pointer; font-weight:700; }
+  .primary { background:var(--gold); color:var(--ink); }
+  .ghost { background:transparent; border:1px solid var(--line); color:inherit; }
+  header .ghost { border-color:#ffffff55; color:#fff; }
+  .ok { background:#2E7D4F; color:#fff; }
+  .no { background:#B3412E; color:#fff; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tabs button { background:#fff; border:1px solid var(--line); }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:12px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  .crop { font-weight:700; font-size:15px; }
+  .memo { color:var(--muted); font-size:13px; margin-top:2px; }
+  .acts { display:flex; gap:6px; white-space:nowrap; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:700; }
+  .pending { background:#FFF1D6; color:var(--rust); }
+  .approved { background:#DFF2E6; color:#2E7D4F; }
+  .rejected { background:#F6E0DB; color:#B3412E; }
+  .empty { color:var(--muted); padding:30px; text-align:center; }
+  .err { color:#B3412E; font-size:13px; margin-top:8px; min-height:18px; }
+  .hide { display:none; }
+  a { color:var(--rust); }
+</style>
+</head>
+<body>
+<header>
+  <b>인삼밭 알림</b><span>사용자 등록 승인 관리자</span>
+  <button id="logout" class="ghost hide">로그아웃</button>
+</header>
+<main>
+  <section id="setup" class="card hide">
+    <h3 style="margin-top:0">서버 연결 (처음 한 번)</h3>
+    <p style="color:var(--muted);font-size:14px;margin:0">Supabase → Project Settings → API 의 값을 넣어 주세요. 이 브라우저에만 저장돼요.</p>
+    <label>Project URL</label><input id="url" placeholder="https://xxxx.supabase.co">
+    <label>anon public key</label><input id="key" placeholder="eyJ...">
+    <div style="margin-top:14px"><button class="primary" id="saveCfg">저장</button></div>
+  </section>
+
+  <section id="login" class="card hide">
+    <h3 style="margin-top:0">관리자 로그인</h3>
+    <label>이메일</label><input id="email" type="email">
+    <label>비밀번호</label><input id="pw" type="password">
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button class="primary" id="doLogin">로그인</button>
+      <button class="ghost" id="resetCfg">서버 다시 설정</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </section>
+
+  <section id="list" class="hide">
+    <div class="tabs">
+      <button data-s="pending" class="on">승인 대기 <span id="cnt"></span></button>
+      <button data-s="approved">승인됨</button>
+      <button data-s="rejected">반려됨</button>
+    </div>
+    <div class="card" style="padding:6px 10px">
+      <table>
+        <thead><tr><th>등록 내용</th><th>위치</th><th>반경</th><th>요청 시각</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty hide">항목이 없어요.</div>
+    </div>
+    <p style="color:var(--muted);font-size:13px">승인하면 모든 사용자의 앱에 표시돼요(앱은 5분마다, 또는 열 때 갱신). 반려해도 등록한 사람의 화면에는 그대로 남아요.</p>
+  </section>
+</main>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const $ = (id) => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle("hide", !on);
+let sb = null, tab = "pending", me = null;
+
+function cfg() {
+  try { return JSON.parse(localStorage.getItem("sbcfg") || "null"); } catch { return null; }
+}
+
+async function boot() {
+  const c = cfg();
+  if (!c) { show("setup", true); show("login", false); show("list", false); return; }
+  sb = createClient(c.url, c.key);
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { show("setup", false); show("login", true); show("list", false); show("logout", false); return; }
+  me = data.session.user.email;
+  const { data: adm } = await sb.from("admins").select("email").eq("email", me);
+  if (!adm || !adm.length) {
+    $("loginErr").textContent = me + " 은(는) 관리자 목록(admins)에 없어요.";
+    await sb.auth.signOut(); show("login", true); show("list", false); return;
+  }
+  show("setup", false); show("login", false); show("list", true); show("logout", true);
+  load();
+}
+
+async function load() {
+  const { data, error } = await sb.from("submissions").select("*").eq("status", tab).order("created_at", { ascending: false });
+  const rows = $("rows"); rows.innerHTML = "";
+  if (error) { rows.innerHTML = `<tr><td colspan=5 class="err">${error.message}</td></tr>`; return; }
+  show("empty", !data.length);
+  const { count } = await sb.from("submissions").select("id", { count: "exact", head: true }).eq("status", "pending");
+  $("cnt").textContent = count ? `(${count})` : "";
+  for (const r of data) {
+    const tr = document.createElement("tr");
+    const when = new Date(r.created_at).toLocaleString("ko-KR");
+    const map = `https://map.kakao.com/link/map/${encodeURIComponent(r.crop)},${r.lat},${r.lon}`;
+    tr.innerHTML = `
+      <td><div class="crop"></div><div class="memo"></div><span class="pill ${r.status}">${{pending:"승인 대기",approved:"승인됨",rejected:"반려됨"}[r.status]}</span></td>
+      <td>${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}<br><a href="${map}" target="_blank" rel="noopener">지도에서 보기</a></td>
+      <td>${r.radius}m</td>
+      <td>${when}</td>
+      <td class="acts"></td>`;
+    tr.querySelector(".crop").textContent = r.crop;
+    tr.querySelector(".memo").textContent = r.memo || "";
+    const acts = tr.querySelector(".acts");
+    if (r.status !== "approved") acts.append(btn("승인", "ok", () => review(r.id, "approved")));
+    if (r.status !== "rejected") acts.append(btn("반려", "no", () => review(r.id, "rejected")));
+    rows.append(tr);
+  }
+}
+
+function btn(t, cls, fn) { const b = document.createElement("button"); b.textContent = t; b.className = cls; b.onclick = fn; return b; }
+
+async function review(id, status) {
+  const { error } = await sb.from("submissions").update({ status, reviewed_at: new Date().toISOString(), reviewer: me }).eq("id", id);
+  if (error) alert(error.message); else load();
+}
+
+$("saveCfg").onclick = () => {
+  const url = $("url").value.trim().replace(/\/$/, ""), key = $("key").value.trim();
+  if (!url || !key) return;
+  localStorage.setItem("sbcfg", JSON.stringify({ url, key })); boot();
+};
+$("resetCfg").onclick = () => { localStorage.removeItem("sbcfg"); boot(); };
+$("doLogin").onclick = async () => {
+  $("loginErr").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pw").value });
+  if (error) $("loginErr").textContent = "로그인 실패: " + error.message; else boot();
+};
+$("logout").onclick = async () => { await sb.auth.signOut(); boot(); };
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("on"));
+  b.classList.add("on"); tab = b.dataset.s; load();
+});
+boot();
+</script>
+</body>
+</html>
