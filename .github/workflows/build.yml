@@ -23,6 +23,16 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Check secrets (값은 출력하지 않음)
+        env:
+          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          for v in VWORLD_KEY SUPABASE_URL SUPABASE_KEY; do
+            if [ -n "${!v}" ]; then echo "$v: set"; else echo "$v: MISSING"; fi
+          done
+
       - name: Build debug APK
         env:
           VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
