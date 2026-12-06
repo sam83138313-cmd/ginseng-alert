@@ -10,7 +10,12 @@ import java.net.URLEncoder
 
 /** Supabase REST(PostgREST) 를 직접 호출. 공유 요청 → 관리자 승인 → 모든 사용자에게 배포. */
 object Supa {
-    private val url = BuildConfig.SUPABASE_URL.trimEnd('/')
+    // 대시보드 주소를 넣었거나 끝에 /rest/v1 이 붙어 있어도 동작하게 정리
+    private val url = BuildConfig.SUPABASE_URL.trim().trimEnd('/').removeSuffix("/rest/v1").let {
+        Regex("supabase\\.com/dashboard/project/([a-z0-9]+)").find(it)?.let { m -> "https://${m.groupValues[1]}.supabase.co" } ?: it
+    }
+    val host get() = url
+    var lastError = ""
     private val key = BuildConfig.SUPABASE_KEY
     val enabled get() = url.isNotBlank() && key.isNotBlank()
 
@@ -20,7 +25,8 @@ object Supa {
         con.connectTimeout = 8000
         con.readTimeout = 8000
         con.setRequestProperty("apikey", key)
-        con.setRequestProperty("Authorization", "Bearer $key")
+        // 예전 anon 키(eyJ...)는 JWT 라 Authorization 에도 넣고, 새 publishable 키(sb_...)는 apikey 만 보냄
+        if (key.startsWith("eyJ")) con.setRequestProperty("Authorization", "Bearer $key")
         if (body != null) {
             con.doOutput = true
             con.setRequestProperty("Content-Type", "application/json")
@@ -31,7 +37,7 @@ object Supa {
         val stream = if (code < 400) con.inputStream else con.errorStream
         val txt = stream?.bufferedReader()?.use { it.readText() } ?: ""
         con.disconnect()
-        if (code >= 400) throw IOException("HTTP $code $txt")
+        if (code >= 400) { lastError = "HTTP $code ${txt.take(160)}"; throw IOException(lastError) }
         return txt
     }
 
@@ -68,6 +74,7 @@ object Supa {
             }
             true
         } catch (e: Exception) {
+            lastError = e.message ?: e.toString()
             false
         }
     }

@@ -48,5 +48,11 @@ create policy "admin self" on public.admins
   for select to authenticated
   using (email = auth.jwt() ->> 'email');
 
+-- 앱·관리자 페이지가 API 로 테이블에 접근할 수 있게 권한 부여
+grant usage on schema public to anon, authenticated;
+grant select, insert on public.submissions to anon, authenticated;
+grant update on public.submissions to authenticated;
+grant select on public.admins to authenticated;
+
 -- ▼ 아래 이메일을 관리자 계정 이메일로 바꿔서 실행
 -- insert into public.admins(email) values ('you@example.com');

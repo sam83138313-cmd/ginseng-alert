@@ -420,7 +420,12 @@ class MainActivity : Activity() {
                         runOnUiThread { toast("내 화면에 등록하고 공유 요청을 보냈어요. 관리자 승인 후 모든 사용자에게 보여요.") }
                     } catch (e: Exception) {
                         Store.updateMyItem(this, id) { it.put("status", "local") }
-                        runOnUiThread { toast("공유 요청에 실패해 내 화면에만 저장했어요.") }
+                        val why = (e.message ?: e.toString()).take(200)
+                        runOnUiThread {
+                            AlertDialog.Builder(this).setTitle("공유 요청 실패")
+                                .setMessage("내 화면에는 저장했어요.\n\n서버: ${Supa.host}\n오류: $why")
+                                .setPositiveButton("확인", null).show()
+                        }
                     }
                 }.start()
             }
@@ -479,7 +484,8 @@ class MainActivity : Activity() {
             text = "AI 모델: ResNet18 전이학습 · 테스트 정확도 97.7% · 인삼밭 재현율 100%\n" +
                 "데이터: 팜맵(필지·시설 분류) · 브이월드(항공사진)\n" +
                 "시연 지역: 홍천군 영귀미면 일대 · 인삼밭 115곳 · 비닐하우스 187곳\n" +
-                "공유 서버: " + (if (Supa.enabled) "연결됨" else "미연결") + " · 버전 " + BuildConfig.VERSION_NAME
+                "공유 서버: " + (if (Supa.enabled) Supa.host else "미연결") + " · 버전 " + BuildConfig.VERSION_NAME +
+                (if (Supa.lastError.isNotBlank()) "\n최근 오류: " + Supa.lastError else "")
         })
         val sv = ScrollView(this); sv.addView(box)
         AlertDialog.Builder(this).setTitle("설정").setView(sv)
