@@ -1,1 +1,2 @@
-{"device_id":"test-from-github","crop":"양봉장 (테스트 신청)","memo":"관리자 페이지 확인용 테스트 신청","lat":37.6845,"lon":128.0835,"radius":50}
+[{"device_id":"test-from-github","crop":"유기농 배추밭","memo":"친환경 인증 농가 · 방제 전 농장주 연락 필요","lat":37.6871,"lon":128.0792,"radius":30},
+ {"device_id":"test-from-github","crop":"양봉장","memo":"벌통 20개 · 개화기 살포 주의","lat":37.6812,"lon":128.0868,"radius":100}]
