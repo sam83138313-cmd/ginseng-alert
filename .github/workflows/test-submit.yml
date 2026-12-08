@@ -1,0 +1,28 @@
+name: Test share request
+
+# tools/test-submit.json 을 바꿔 push 하면, 앱과 같은 방식(anon 키 + REST)으로 공유 요청을 1건 보냄
+on:
+  push:
+    branches: [main]
+    paths: [tools/test-submit.json]
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: POST /rest/v1/submissions
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          URL="${SUPABASE_URL%/}"; URL="${URL%/rest/v1}"
+          AUTH=()
+          case "$SUPABASE_KEY" in eyJ*) AUTH=(-H "Authorization: Bearer $SUPABASE_KEY");; esac
+          code=$(curl -s -o resp.txt -w "%{http_code}" -X POST "$URL/rest/v1/submissions" \
+            -H "apikey: $SUPABASE_KEY" "${AUTH[@]}" \
+            -H "Content-Type: application/json" -H "Prefer: return=representation" \
+            --data @tools/test-submit.json)
+          echo "HTTP $code"
+          sed -E 's/"device_id":"[^"]*"/"device_id":"…"/' resp.txt | head -c 600; echo
+          test "$code" -lt 300
