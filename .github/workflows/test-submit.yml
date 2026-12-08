@@ -16,7 +16,16 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
-          URL="${SUPABASE_URL%/}"; URL="${URL%/rest/v1}"
+          RAW="$(printf '%s' "$SUPABASE_URL" | tr -d '[:space:]')"
+          # 주소 모양만 점검 (값은 출력하지 않음)
+          case "$RAW" in https://*) echo "check: starts with https:// = yes";; *) echo "check: starts with https:// = NO";; esac
+          case "$RAW" in *.supabase.co*) echo "check: has .supabase.co = yes";; *) echo "check: has .supabase.co = NO";; esac
+          case "$RAW" in *dashboard*) echo "check: is dashboard URL = YES";; *) echo "check: is dashboard URL = no";; esac
+          echo "check: length = ${#RAW}"
+          REF=$(printf '%s' "$RAW" | grep -oE 'project/[a-z0-9]+' | cut -d/ -f2 || true)
+          if [ -n "$REF" ]; then URL="https://$REF.supabase.co"
+          elif printf '%s' "$RAW" | grep -qE '^[a-z0-9]{20}$'; then URL="https://$RAW.supabase.co"
+          else URL="${RAW%/}"; URL="${URL%/rest/v1}"; case "$URL" in http*) ;; *) URL="https://$URL";; esac; fi
           AUTH=()
           case "$SUPABASE_KEY" in eyJ*) AUTH=(-H "Authorization: Bearer $SUPABASE_KEY");; esac
           code=$(curl -s -o resp.txt -w "%{http_code}" -X POST "$URL/rest/v1/submissions" \
